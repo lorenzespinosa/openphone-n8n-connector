@@ -35,3 +35,8 @@ logs/
 # Temp
 tmp/
 temp/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
