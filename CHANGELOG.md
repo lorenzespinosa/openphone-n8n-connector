@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- Workflow contract tests and behavior tests for the approval gate, the opt-out branch and the Code node logic.
+- CI that runs the tests on every push to `main` and on pull requests.
+
+### Changed
+- README now lists what is implemented and what still needs adding, with a quick start that was run.
+
 ## [0.3.0] - 2025-11-15
 
 ### Added

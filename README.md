@@ -1,181 +1,88 @@
 # openphone-n8n-connector
 
-Example n8n workflows for [OpenPhone](https://www.openphone.com/) events and connected systems. They are examples and have not been independently reviewed for deployment or legal compliance; review consent and approval handling before any outbound message.
+Example n8n workflows for OpenPhone call and text events: missed-call follow-up, inbound text replies, call log sync and contact sync. They are starting points, not a finished or legally reviewed system. Review and test them before use.
 
-## Architecture Overview
+## Who it is for
 
-```mermaid
-graph LR
-    OP[OpenPhone] -->|Webhooks| N8N[n8n]
-    N8N -->|API| CRM[CRM]
-    N8N -->|API| AT[Airtable]
-    N8N -->|API| SL[Slack]
-    N8N -->|API| AI[OpenAI]
-    N8N -->|API| OP
-
-    style OP fill:#4A90D9,color:#fff
-    style N8N fill:#FF6D5A,color:#fff
-    style CRM fill:#34C759,color:#fff
-    style AT fill:#FCBF49,color:#000
-    style SL fill:#611F69,color:#fff
-    style AI fill:#10A37F,color:#fff
-```
+Teams that use OpenPhone and n8n and want a worked example of webhook handling, business-hours routing, an opt-out branch and a human approval step before any outbound text.
 
 ## Workflows
 
-### 1. Missed Call Recovery
+| File | Trigger | What it does |
+|---|---|---|
+| `workflows/missed-call-recovery.json` | OpenPhone webhook | Checks business hours (Mon to Sat, 8:00 to 19:00 New York time), looks up the caller in a CRM, drafts a text, waits for approval, sends, logs to Airtable |
+| `workflows/sms-auto-responder.json` | OpenPhone webhook | Checks for opt-out words first and logs them without replying. Otherwise classifies the message with an external text classification API, drafts a reply, waits for approval, sends, logs |
+| `workflows/call-log-sync.json` | Every 15 minutes | Reads recent calls, writes them to Airtable, alerts Slack when one number has 2 or more missed calls in the batch |
+| `workflows/contact-sync.json` | Daily | Compares OpenPhone and CRM contacts. Creates missing CRM contacts and updates OpenPhone names. The CRM wins on conflicts |
 
-The example sketches missed-call handling and a proposed SMS. A real blocking approval and consent check must be verified separately before any send.
+All workflows ship inactive. Sample webhook payloads are in `payloads/`.
 
-```mermaid
-flowchart TD
-    A[OpenPhone Webhook: call.completed, status=missed] --> B[Extract Caller Info]
-    B --> C{Business Hours? Mon-Sat 8AM-7PM ET}
-    C -->|Yes| D[Check CRM for Existing Contact]
-    C -->|No| E[Queue for Next Business Day]
-    D --> F{New or Existing?}
-    F -->|New| G[Draft SMS: New Caller Template]
-    F -->|Existing| H[Draft SMS: Existing Client Template]
-    G --> I[Approval point (implementation to verify)]
-    H --> I
-    I -->|Approved| J[Send SMS via OpenPhone API]
-    I -->|Rejected| K[Log: Skipped]
-    J --> L[Audit Log to Airtable]
-    K --> L
-    E --> L
+## What is implemented and what is not
+
+Implemented in the workflow files, and checked by the tests in `test/`:
+
+- An SMS send node is reachable only through the `IF: Approved` node's true output, and that node checks for an exact `Yes`.
+- In the auto-responder, opt-out messages go to the opt-out list and can never reach the send node.
+- The opt-out word check, the business-hours check and the repeat missed-call check give the expected answers for sample inputs.
+
+Not implemented, add before any real message is sent:
+
+- **Approval form wiring.** The approval step is an n8n Form node inside a webhook workflow. Confirm in your n8n version that it really pauses for a reviewer. The send nodes read `from`, `to` and the message from the current item, but after the form the item holds the form fields (`Recipient`, `Message`, `Approve`). Map those fields into the send body yourself.
+- **Consent check before outbound texts.** The missed-call workflow does not check an opt-out or consent list before it drafts a text.
+- **Opt-out word matching.** The check looks for words anywhere in the message, so a word like "weekend" counts as "END". That errs toward treating a message as an opt-out. Decide if that is what you want.
+- **Repeat missed calls.** The check only looks at calls in the current 15 minute batch, not a true 24 hour window.
+- **Error handling.** There is no error workflow or retry. Add one before use (see the n8n error workflow setting).
+- **Live tests.** Nothing here has been run against a live OpenPhone, CRM, Airtable or Slack account.
+
+## Prerequisites
+
+- To run the checks: Python 3.10 or newer with pytest, and Node.js 18 or newer (for the Code node tests)
+- To use the workflows: an n8n instance, an OpenPhone account with API access, an Airtable base, a Slack incoming webhook, a CRM with an HTTP API, and an account with a text classification API if you use the auto-responder
+
+## Quick start
+
+Run the checks. These steps were run and need no accounts:
+
+```bash
+git clone https://github.com/lorenzespinosa/openphone-n8n-connector.git
+cd openphone-n8n-connector
+python3 -m pip install pytest
+python3 -m pytest test/
 ```
 
-**File:** [`workflows/missed-call-recovery.json`](workflows/missed-call-recovery.json)
+Expected result: `132 passed`.
 
----
+Then, in your own n8n (these steps were not run here):
 
-### 2. SMS Auto-Responder
+1. Import a file from `workflows/` (Workflows, Import from File).
+2. Set `OPENPHONE_API_KEY` and the other keys as n8n credentials or environment variables. Never paste keys into the workflow JSON.
+3. Replace `YOUR_BASE_ID`, the CRM URL and the Slack webhook URL with your own.
+4. Fix the approval form wiring described above.
+5. Point OpenPhone webhooks at your n8n webhook URLs (see `docs/openphone-webhooks.md`).
+6. Test with the files in `payloads/` while the workflow is still inactive.
 
-The example sketches an opt-out branch, classification and draft responses. That flow alone does not establish consent or regulatory compliance.
+## Safe use
 
-```mermaid
-flowchart TD
-    A[OpenPhone Webhook: message.received] --> B{STOP / UNSUBSCRIBE?}
-    B -->|Yes| C[Update Opt-Out List]
-    C --> D[Do NOT Respond]
-    B -->|No| E{Business Hours?}
-    E -->|No| F[After-Hours Auto-Reply]
-    E -->|Yes| G[AI Classify Intent via OpenAI]
-    G --> H{Intent Type}
-    H -->|Appointment Request| I[Appointment Template]
-    H -->|Case Status| J[Case Status Template]
-    H -->|General Inquiry| K[General Template]
-    I --> L[Approval point (implementation to verify)]
-    J --> L
-    K --> L
-    F --> L
-    L -->|Approved| M[Send SMS via OpenPhone API]
-    L -->|Rejected| N[Log: Skipped]
-    M --> O[Audit Log to Airtable]
-    N --> O
-    D --> O
+- Only text people who have agreed to receive messages, and honor opt-outs straight away. `docs/tcpa-compliance.md` lists open questions, not legal advice. Have a qualified person review your messaging rules.
+- Keep a person in the approval step. Do not remove it to save time.
+- Keep the audit log, and check who can read it: it holds phone numbers and message text.
+- Message text is sent to an external classification API in the auto-responder. Check that this is allowed for your data.
+
+## Running tests
+
+```bash
+python3 -m pytest test/
 ```
 
-**File:** [`workflows/sms-auto-responder.json`](workflows/sms-auto-responder.json)
+- `test/test_workflows.py`: structure checks for every workflow file (valid JSON, unique node names and ids, connections point at real nodes, placeholder URLs and keys, workflows ship inactive).
+- `test/test_workflow_behavior.py`: the approval and opt-out paths, and the Code node logic run with Node.js. These tests are skipped if `node` is not installed.
 
----
-
-### 3. Call Log Sync
-
-Polls OpenPhone every 15 minutes, formats call records, writes them to Airtable, and alerts Slack when the same number has 2+ missed calls within 24 hours.
-
-```mermaid
-flowchart TD
-    A[Schedule: Every 15 Minutes] --> B[GET Recent Calls from OpenPhone API]
-    B --> C[Format Call Records]
-    C --> D[Write to Airtable]
-    D --> E[Flag Repeat Missed Calls]
-    E --> F{Same Number 2+ Missed in 24hrs?}
-    F -->|Yes| G[Slack Alert: Urgent Follow-Up]
-    F -->|No| H[Done]
-```
-
-**File:** [`workflows/call-log-sync.json`](workflows/call-log-sync.json)
-
----
-
-### 4. Contact Sync
-
-Daily bidirectional sync between OpenPhone and CRM. CRM is the source of truth for conflict resolution.
-
-```mermaid
-flowchart TD
-    A[Schedule: Daily at 2AM ET] --> B[GET Contacts from OpenPhone]
-    B --> C[GET Contacts from CRM]
-    C --> D[Compare & Find Mismatches]
-    D --> E{Mismatch Type}
-    E -->|New in OpenPhone| F[Create in CRM]
-    E -->|Updated in CRM| G[Update in OpenPhone]
-    E -->|Conflict| H[CRM Wins — Source of Truth]
-    F --> I[Audit Log to Airtable]
-    G --> I
-    H --> I
-```
-
-**File:** [`workflows/contact-sync.json`](workflows/contact-sync.json)
-
----
-
-## Messaging safety and legal review
-
-These workflow diagrams are examples, not a compliance determination. Opt-out handling, hours, logging and an illustrated approval point do not by themselves establish consent or a working blocking review step. The separate `docs/tcpa-compliance.md` page is also unreviewed and must not be treated as current legal guidance without a dedicated review.
-
----
-
-## Quick Start
-
-1. **Import workflows** — In n8n, go to Workflows > Import and select any `.json` file from `workflows/`
-2. **Configure credentials** — Set up OpenPhone API key, CRM API credentials, Airtable token, Slack webhook, and OpenAI key in n8n Credentials
-3. **Update placeholders** — Replace placeholder URLs and IDs in HTTP Request nodes with your actual endpoints
-4. **Set up OpenPhone webhooks** — Point webhooks to your n8n webhook URLs (see [`docs/openphone-webhooks.md`](docs/openphone-webhooks.md))
-5. **Test with sample payloads** — Use files in `payloads/` to test each workflow
-6. **Activate** — All workflows ship as `active: false` — enable when ready
-
-## Project Structure
-
-```
-openphone-n8n-connector/
-├── workflows/
-│   ├── missed-call-recovery.json
-│   ├── sms-auto-responder.json
-│   ├── call-log-sync.json
-│   └── contact-sync.json
-├── payloads/
-│   ├── missed-call-event.json
-│   ├── incoming-sms-event.json
-│   ├── call-log-response.json
-│   └── contact-sync-result.json
-├── docs/
-│   ├── tcpa-compliance.md
-│   └── openphone-webhooks.md
-├── .gitignore
-├── LICENSE
-├── CONTRIBUTING.md
-├── CHANGELOG.md
-└── README.md
-```
+CI runs both on every push to `main` and on pull requests.
 
 ## License
 
-MIT License. See [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).
 
-## Rate Limits
+## Need this built and supported?
 
-OpenPhone API has rate limits. These workflows respect them:
-- Call log sync: runs every 15 min (well under limits)
-- Contact sync: runs daily (batched)
-- SMS: human-gated (natural rate limiting)
-
----
-
-<!-- hire-cta -->
-## About Lorenz
-
-I'm Lorenz Espinosa, an IT systems and automation consultant. This repository is public example material, not a record of client systems or results.
-
-For a general inquiry, please leave out client names, records and confidential details: [Email](mailto:renzespinosa13@gmail.com) · [Portfolio](https://lorenzespinosa.com/) · [LinkedIn](https://www.linkedin.com/in/lorenz-leslie-espinosa/).
+I set up and support automations like this for teams. See [lorenzespinosa.com](https://lorenzespinosa.com/).
