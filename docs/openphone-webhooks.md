@@ -5,13 +5,13 @@
 | Event | Description | Used In |
 |---|---|---|
 | `call.completed` | Fired when a call ends (includes missed calls where `status=missed`) | missed-call-recovery, call-log-sync |
-| `call.ringing` | Fired when an inbound call starts ringing | — |
+| `call.ringing` | Fired when an inbound call starts ringing | - |
 | `message.received` | Fired when an inbound SMS/MMS is received | sms-auto-responder |
-| `message.delivered` | Fired when an outbound message is confirmed delivered | — |
+| `message.delivered` | Fired when an outbound message is confirmed delivered | - |
 | `contact.created` | Fired when a new contact is created in OpenPhone | contact-sync |
 | `contact.updated` | Fired when a contact is modified | contact-sync |
-| `voicemail.created` | Fired when a new voicemail is left | — |
-| `recording.completed` | Fired when a call recording finishes processing | — |
+| `voicemail.created` | Fired when a new voicemail is left | - |
+| `recording.completed` | Fired when a call recording finishes processing | - |
 
 ---
 
@@ -38,7 +38,7 @@ All webhook payloads follow this structure:
 
 | Field | Type | Description |
 |---|---|---|
-| `id` | string | Unique event ID — use for deduplication |
+| `id` | string | Unique event ID - use for deduplication |
 | `type` | string | Event type (e.g., `call.completed`, `message.received`) |
 | `createdAt` | ISO 8601 | When the event was created |
 | `data` | object | The full object that triggered the event |

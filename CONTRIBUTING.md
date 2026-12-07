@@ -21,7 +21,7 @@ Thanks for your interest in contributing. This repo contains n8n workflow templa
 
 1. **Fork** this repository
 2. **Create a branch** from `main`: `git checkout -b feature/your-workflow-name`
-3. **Make your changes** — see the workflow guidelines below
+3. **Make your changes** - see the workflow guidelines below
 4. **Test** your workflow by importing it into n8n and running it with sample payloads
 5. **Submit a Pull Request** with a description of what the workflow does and how you tested it
 
@@ -37,17 +37,17 @@ Thanks for your interest in contributing. This repo contains n8n workflow templa
 
 Every workflow must include:
 
-1. **Trigger** — Webhook or Schedule
-2. **Input validation** — Check required fields exist before processing
-3. **Error handling** — At minimum, a catch path that logs failures
-4. **Audit logging** — Write key events to Airtable or similar
-5. **Sticky notes** — Add a sticky note to the workflow canvas explaining the flow at a high level
+1. **Trigger** - Webhook or Schedule
+2. **Input validation** - Check required fields exist before processing
+3. **Error handling** - At minimum, a catch path that logs failures
+4. **Audit logging** - Write key events to Airtable or similar
+5. **Sticky notes** - Add a sticky note to the workflow canvas explaining the flow at a high level
 
 ### n8n JSON Standards
 
 - Export workflows using n8n's built-in export (Workflow menu > Export)
-- Set `"active": false` — workflows should not auto-activate on import
-- Remove all credential values — use placeholder strings like `YOUR_API_KEY`
+- Set `"active": false` - workflows should not auto-activate on import
+- Remove all credential values - use placeholder strings like `YOUR_API_KEY`
 - Use `555`-prefix phone numbers in any hardcoded examples
 - Ensure the JSON is valid and importable (test by importing into a fresh n8n instance)
 
