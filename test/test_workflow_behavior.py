@@ -193,3 +193,130 @@ def test_repeat_missed_calls_need_two_from_one_number():
         call("+15555550101", True), call("+15555550101", False), call("+15555550102", True),
     ])
     assert quiet == [{"json": {"requiresAlert": False, "message": "No repeat missed calls detected"}}]
+
+
+# ---------------------------------------------------------------------------
+# Webhook signature: nothing runs before the OpenPhone (Quo) signature passes
+# ---------------------------------------------------------------------------
+
+VERIFY_NODE = "Verify OpenPhone Signature"
+WEBHOOK_WORKFLOWS = SMS_WORKFLOWS
+TEST_SECRET = "whsec_" + "dGVzdC1zaWduaW5nLWtleS1ub3QtcmVhbA=="  # base64 "test-signing-key-not-real"
+
+# Runs the async Code node with crypto, $env and the binary-buffer helper.
+VERIFY_RUNNER = r"""
+const vm = require('vm');
+let s = '';
+process.stdin.on('data', d => s += d).on('end', async () => {
+  const { code, items, env, raw } = JSON.parse(s);
+  const ctx = { helpers: { getBinaryDataBuffer: async () => Buffer.from(raw, 'utf8') } };
+  const $input = { first: () => items[0], all: () => items };
+  const sandbox = { $input, $env: env, Buffer, require: m => { if (m !== 'crypto') throw new Error('blocked ' + m); return require('crypto'); } };
+  try {
+    const out = await vm.runInNewContext('(async function () {' + code + '\n}).call(ctx)', { ...sandbox, ctx });
+    process.stdout.write(JSON.stringify({ ok: true, out }));
+  } catch (e) {
+    process.stdout.write(JSON.stringify({ ok: false, error: String(e.message) }));
+  }
+});
+"""
+
+
+def sign(secret: str, msg_id: str, ts: str, raw: str) -> str:
+    import base64
+    import hashlib
+    import hmac
+
+    key = base64.b64decode(secret.removeprefix("whsec_"))
+    digest = hmac.new(key, f"{msg_id}.{ts}.{raw}".encode(), hashlib.sha256).digest()
+    return "v1," + base64.b64encode(digest).decode()
+
+
+def run_verify(name: str, headers: dict, raw: str, secret: str | None = TEST_SECRET) -> dict:
+    if not shutil.which("node"):
+        pytest.skip("node is not installed")
+    code = node(load(name), VERIFY_NODE)["parameters"]["jsCode"]
+    items = [{"json": {"headers": headers, "body": json.loads(raw)}}]
+    env = {"OPENPHONE_WEBHOOK_SECRET": secret} if secret is not None else {}
+    payload = json.dumps({"code": code, "items": items, "env": env, "raw": raw})
+    result = subprocess.run(
+        ["node", "-e", VERIFY_RUNNER], input=payload, capture_output=True, text=True, timeout=30
+    )
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+def signed_headers(raw: str, ts: str | None = None, secret: str = TEST_SECRET) -> dict:
+    import time
+
+    ts = ts or str(int(time.time()))
+    return {
+        "webhook-id": "msg_test_1",
+        "webhook-timestamp": ts,
+        "webhook-signature": sign(secret, "msg_test_1", ts, raw),
+    }
+
+
+RAW_EVENT = '{"type":"message.received","data":{"object":{"body":"hi"}}}'
+
+
+@pytest.mark.parametrize("name", WEBHOOK_WORKFLOWS)
+def test_webhook_feeds_only_the_signature_check(name):
+    data = load(name)
+    hook = trigger(data)
+    assert node(data, hook)["parameters"].get("options", {}).get("rawBody") is True
+    targets = [t["node"] for out in data["connections"][hook]["main"] for t in out]
+    assert targets == [VERIFY_NODE]
+    # Every other node is only reachable through the signature check.
+    assert reachable(data, hook) - {hook} == reachable(data, VERIFY_NODE)
+
+
+@pytest.mark.parametrize("name", WEBHOOK_WORKFLOWS)
+def test_valid_signature_passes_items_through(name):
+    result = run_verify(name, signed_headers(RAW_EVENT), RAW_EVENT)
+    assert result["ok"], result
+    assert result["out"][0]["json"]["headers"]["webhook-id"] == "msg_test_1"
+
+
+@pytest.mark.parametrize("name", WEBHOOK_WORKFLOWS)
+def test_forged_or_tampered_requests_are_rejected(name):
+    good = signed_headers(RAW_EVENT)
+    cases = {
+        "wrong key": signed_headers(RAW_EVENT, secret="whsec_" + "b3RoZXIta2V5"),
+        "tampered body": good,
+        "no signature": {k: v for k, v in good.items() if k != "webhook-signature"},
+        "stale timestamp": signed_headers(RAW_EVENT, ts="1000000000"),
+    }
+    for label, headers in cases.items():
+        raw = RAW_EVENT.replace("hi", "STOP") if label == "tampered body" else RAW_EVENT
+        result = run_verify(name, headers, raw)
+        assert not result["ok"], f"{label} was accepted"
+
+
+@pytest.mark.parametrize("name", WEBHOOK_WORKFLOWS)
+def test_missing_secret_fails_closed(name):
+    result = run_verify(name, signed_headers(RAW_EVENT), RAW_EVENT, secret=None)
+    assert not result["ok"]
+    assert "OPENPHONE_WEBHOOK_SECRET" in result["error"]
+
+
+# ---------------------------------------------------------------------------
+# JSON bodies: values are encoded, never spliced into JSON text
+# ---------------------------------------------------------------------------
+
+
+def _templated_json_bodies():
+    for path in sorted(WORKFLOWS.glob("*.json")):
+        for n in json.loads(path.read_text(encoding="utf-8"))["nodes"]:
+            body = n.get("parameters", {}).get("jsonBody")
+            if n["type"] == "n8n-nodes-base.httpRequest" and body and "{{" in body:
+                yield pytest.param(body, id=f"{path.name}:{n['name']}")
+
+
+@pytest.mark.parametrize("body", list(_templated_json_bodies()))
+def test_json_bodies_are_built_with_json_stringify(body):
+    """An SMS with a quote or newline must not be able to add or change
+    fields of an Airtable, CRM, OpenAI or OpenPhone request."""
+    text = body.strip()
+    assert text.startswith("={{ JSON.stringify(") and text.endswith(") }}"), body
+    assert text.count("{{") == 1, "one expression only, no string splicing"

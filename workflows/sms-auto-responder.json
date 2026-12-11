@@ -7,6 +7,10 @@
         "path": "openphone-incoming-sms",
         "responseMode": "onReceived",
         "responseData": "allEntries"
+     ,
+        "options": {
+          "rawBody": true
+        }
       },
       "id": "b2c3d4e5-2222-4bbb-cccc-000000000001",
       "name": "Webhook: Incoming SMS",
@@ -14,6 +18,16 @@
       "typeVersion": 1.1,
       "position": [240, 300],
       "webhookId": "openphone-incoming-sms"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Verify the OpenPhone (Quo) webhook signature before anything else runs.\n// A request that fails any check stops the execution here.\n// Needs: env OPENPHONE_WEBHOOK_SECRET (the whsec_ signing key from the\n// webhook settings), NODE_FUNCTION_ALLOW_BUILTIN=crypto,\n// N8N_BLOCK_ENV_ACCESS_IN_NODE=false (n8n 2.x blocks $env by default),\n// and Raw Body on the Webhook node.\nconst crypto = require('crypto');\nconst MAX_AGE_SECONDS = 300; // replay window\n\nconst secret = $env.OPENPHONE_WEBHOOK_SECRET || '';\nif (!secret.startsWith('whsec_')) {\n  throw new Error('OPENPHONE_WEBHOOK_SECRET is not set or $env is blocked (N8N_BLOCK_ENV_ACCESS_IN_NODE); refusing to process an unverified webhook');\n}\n\nconst headers = $input.first().json.headers || {};\nconst id = headers['webhook-id'];\nconst ts = headers['webhook-timestamp'];\nconst signatures = headers['webhook-signature'] || '';\nif (!id || !ts || !signatures) {\n  throw new Error('OpenPhone signature headers missing');\n}\n\nconst age = Math.abs(Date.now() / 1000 - Number(ts));\nif (!Number.isFinite(age) || age > MAX_AGE_SECONDS) {\n  throw new Error('OpenPhone webhook timestamp outside the replay window');\n}\n\nconst rawBody = await this.helpers.getBinaryDataBuffer(0, 'data');\nconst key = Buffer.from(secret.slice('whsec_'.length), 'base64');\nconst expected = crypto.createHmac('sha256', key).update(`${id}.${ts}.`).update(rawBody).digest();\n\nconst valid = signatures.split(' ').some((entry) => {\n  const [version, sig] = entry.split(',');\n  if (version !== 'v1' || !sig) return false;\n  const given = Buffer.from(sig, 'base64');\n  return given.length === expected.length && crypto.timingSafeEqual(given, expected);\n});\nif (!valid) {\n  throw new Error('OpenPhone signature check failed');\n}\n\nreturn $input.all();"
+      },
+      "id": "b2c3d4e5-2222-4bbb-cccc-0000000000a0",
+      "name": "Verify OpenPhone Signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [350, 480]
     },
     {
       "parameters": {
@@ -61,7 +75,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"fields\": {\n    \"PhoneNumber\": \"{{ $json.senderNumber }}\",\n    \"OptOutDate\": \"{{ new Date().toISOString() }}\",\n    \"Keyword\": \"{{ $json.messageBody }}\",\n    \"Status\": \"Opted Out\"\n  }\n}",
+        "jsonBody": "={{ JSON.stringify({ fields: { PhoneNumber: $json.senderNumber, OptOutDate: new Date().toISOString(), Keyword: $json.messageBody, Status: 'Opted Out' } }) }}",
         "options": {}
       },
       "id": "b2c3d4e5-2222-4bbb-cccc-000000000004",
@@ -116,7 +130,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"model\": \"gpt-4o-mini\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"Classify the following text message into one of these categories: appointment_request, case_status, general_inquiry. Respond with ONLY the category name.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"{{ $('Check STOP Keywords & Hours').first().json.messageBody }}\"\n    }\n  ],\n  \"max_tokens\": 20\n}",
+        "jsonBody": "={{ JSON.stringify({ model: 'gpt-4o-mini', messages: [{ role: 'system', content: 'Classify the following text message into one of these categories: appointment_request, case_status, general_inquiry. Respond with ONLY the category name.' }, { role: 'user', content: $('Check STOP Keywords & Hours').first().json.messageBody }], max_tokens: 20 }) }}",
         "options": {}
       },
       "id": "b2c3d4e5-2222-4bbb-cccc-000000000007",
@@ -283,7 +297,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"from\": \"{{ $json.from }}\",\n  \"to\": [\"{{ $json.to }}\"],\n  \"content\": \"{{ $json.body }}\"\n}",
+        "jsonBody": "={{ JSON.stringify({ from: $json.from, to: [$json.to], content: $json.body }) }}",
         "options": {}
       },
       "id": "b2c3d4e5-2222-4bbb-cccc-000000000015",
@@ -311,7 +325,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"fields\": {\n    \"Workflow\": \"SMS Auto-Responder\",\n    \"Action\": \"{{ $json.action || 'SMS Response' }}\",\n    \"SenderNumber\": \"{{ $('Check STOP Keywords & Hours').first().json.senderNumber }}\",\n    \"Intent\": \"{{ $json.intent || 'n/a' }}\",\n    \"Timestamp\": \"{{ new Date().toISOString() }}\",\n    \"Status\": \"Completed\"\n  }\n}",
+        "jsonBody": "={{ JSON.stringify({ fields: { Workflow: 'SMS Auto-Responder', Action: $json.action || 'SMS Response', SenderNumber: $('Check STOP Keywords & Hours').first().json.senderNumber, Intent: $json.intent || 'n/a', Timestamp: new Date().toISOString(), Status: 'Completed' } }) }}",
         "options": {}
       },
       "id": "b2c3d4e5-2222-4bbb-cccc-000000000016",
@@ -322,9 +336,14 @@
     }
   ],
   "connections": {
-    "Webhook: Incoming SMS": {
+    "Verify OpenPhone Signature": {
       "main": [
         [{ "node": "Check STOP Keywords & Hours", "type": "main", "index": 0 }]
+      ]
+    },
+    "Webhook: Incoming SMS": {
+      "main": [
+        [{ "node": "Verify OpenPhone Signature", "type": "main", "index": 0 }]
       ]
     },
     "Check STOP Keywords & Hours": {
