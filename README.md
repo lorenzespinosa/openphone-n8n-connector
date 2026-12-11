@@ -50,7 +50,7 @@ python3 -m pip install pytest
 python3 -m pytest test/
 ```
 
-Expected result: `132 passed`.
+Expected result: `151 passed`.
 
 Then, in your own n8n (these steps were not run here):
 
@@ -59,6 +59,8 @@ Then, in your own n8n (these steps were not run here):
 3. Replace `YOUR_BASE_ID`, the CRM URL and the Slack webhook URL with your own.
 4. Fix the approval form wiring described above.
 5. Point OpenPhone webhooks at your n8n webhook URLs (see `docs/openphone-webhooks.md`).
+   Copy each webhook's signing key (`whsec_...`) into the `OPENPHONE_WEBHOOK_SECRET` environment variable, and set `NODE_FUNCTION_ALLOW_BUILTIN=crypto`.
+   The `Verify OpenPhone Signature` node stops any request without a valid signature or older than 5 minutes. Without the key, every request is refused.
 6. Test with the files in `payloads/` while the workflow is still inactive.
 
 ## Safe use

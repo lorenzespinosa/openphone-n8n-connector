@@ -135,7 +135,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"name\": \"{{ $json.name }}\",\n  \"phone\": \"{{ $json.phone }}\",\n  \"email\": \"{{ $json.email }}\",\n  \"source\": \"OpenPhone Sync\"\n}",
+        "jsonBody": "={{ JSON.stringify({ name: $json.name, phone: $json.phone, email: $json.email, source: 'OpenPhone Sync' }) }}",
         "options": {}
       },
       "id": "d4e5f6a7-4444-4ddd-eeee-000000000006",
@@ -180,7 +180,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"firstName\": \"{{ $json.resolvedName.split(' ')[0] }}\",\n  \"lastName\": \"{{ $json.resolvedName.split(' ').slice(1).join(' ') }}\"\n}",
+        "jsonBody": "={{ JSON.stringify({ firstName: $json.resolvedName.split(' ')[0], lastName: $json.resolvedName.split(' ').slice(1).join(' ') }) }}",
         "options": {}
       },
       "id": "d4e5f6a7-4444-4ddd-eeee-000000000008",
@@ -208,7 +208,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"fields\": {\n    \"Workflow\": \"Contact Sync\",\n    \"Action\": \"{{ $json.action || 'sync_check' }}\",\n    \"Phone\": \"{{ $json.phone || 'n/a' }}\",\n    \"Resolution\": \"{{ $json.resolution || 'n/a' }}\",\n    \"Timestamp\": \"{{ new Date().toISOString() }}\",\n    \"Status\": \"Completed\"\n  }\n}",
+        "jsonBody": "={{ JSON.stringify({ fields: { Workflow: 'Contact Sync', Action: $json.action || 'sync_check', Phone: $json.phone || 'n/a', Resolution: $json.resolution || 'n/a', Timestamp: new Date().toISOString(), Status: 'Completed' } }) }}",
         "options": {}
       },
       "id": "d4e5f6a7-4444-4ddd-eeee-000000000009",

@@ -81,7 +81,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"fields\": {\n    \"CallID\": \"{{ $json.callId }}\",\n    \"Direction\": \"{{ $json.direction }}\",\n    \"From\": \"{{ $json.from }}\",\n    \"To\": \"{{ $json.to }}\",\n    \"Status\": \"{{ $json.status }}\",\n    \"Duration\": {{ $json.duration }},\n    \"DurationFormatted\": \"{{ $json.durationFormatted }}\",\n    \"CreatedAt\": \"{{ $json.createdAt }}\",\n    \"IsMissed\": {{ $json.isMissed }}\n  }\n}",
+        "jsonBody": "={{ JSON.stringify({ fields: { CallID: $json.callId, Direction: $json.direction, From: $json.from, To: $json.to, Status: $json.status, Duration: $json.duration, DurationFormatted: $json.durationFormatted, CreatedAt: $json.createdAt, IsMissed: $json.isMissed } }) }}",
         "options": {
           "batching": {
             "batch": {
@@ -139,7 +139,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"text\": \":phone: *Repeat Missed Call Alert*\\n{{ $json.alertMessage }}\\n\\nLast missed: {{ $json.lastMissedAt }}\",\n  \"channel\": \"#missed-calls\"\n}",
+        "jsonBody": "={{ JSON.stringify({ text: ':phone: *Repeat Missed Call Alert*\\n' + $json.alertMessage + '\\n\\nLast missed: ' + $json.lastMissedAt, channel: '#missed-calls' }) }}",
         "options": {}
       },
       "id": "c3d4e5f6-3333-4ccc-dddd-000000000007",

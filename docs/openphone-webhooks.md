@@ -86,6 +86,20 @@ curl -X POST https://api.openphone.com/v1/webhooks \
 
 OpenPhone may send a verification request when you first register a webhook. The n8n Webhook node handles this automatically by responding with a 200 status.
 
+### 4a. Signature Check
+
+OpenPhone (now Quo) signs every delivery with three headers: `webhook-id`, `webhook-timestamp` and `webhook-signature` (`v1,<base64>`). The signature is HMAC-SHA256 over `{webhook-id}.{webhook-timestamp}.{raw body}`, keyed with the base64-decoded part of the `whsec_...` signing key.
+
+The `Verify OpenPhone Signature` node checks this, with a 5 minute replay window, before any other node runs. It needs:
+
+- `OPENPHONE_WEBHOOK_SECRET`: the `whsec_...` key of the webhook
+- `NODE_FUNCTION_ALLOW_BUILTIN=crypto` on the n8n instance
+- Raw Body on the Webhook node (already set in the shipped files)
+
+OpenPhone cannot send custom headers, so n8n's Header Auth cannot be used for these webhooks.
+
+Source: https://www.quo.com/docs/2026-03-30/webhooks-signature-validation
+
 ### 5. Test with Sample Payloads
 
 Use the files in `/payloads/` to test your workflows:
