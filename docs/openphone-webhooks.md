@@ -94,9 +94,10 @@ The `Verify OpenPhone Signature` node checks this, with a 5 minute replay window
 
 - `OPENPHONE_WEBHOOK_SECRET`: the `whsec_...` key of the webhook
 - `NODE_FUNCTION_ALLOW_BUILTIN=crypto` on the n8n instance
+- `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` on n8n 2.x, which blocks `$env` in nodes by default (the API key nodes already read `$env` too)
 - Raw Body on the Webhook node (already set in the shipped files)
 
-OpenPhone cannot send custom headers, so n8n's Header Auth cannot be used for these webhooks.
+If the key cannot be read, the node refuses every request. OpenPhone cannot send custom headers, so n8n's Header Auth cannot be used for these webhooks.
 
 Source: https://www.quo.com/docs/2026-03-30/webhooks-signature-validation
 
