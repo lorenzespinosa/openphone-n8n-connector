@@ -1,17 +1,19 @@
 # openphone-n8n-connector
 
-Example n8n workflows for OpenPhone call and text events: missed-call follow-up, inbound text replies, call log sync and contact sync. They are starting points, not a finished or legally reviewed system. Review and test them before use.
+A caller hangs up before anyone answers. Follow the [sample missed call](payloads/missed-call-event.json) through the [n8n workflow](workflows/missed-call-recovery.json) to see how business hours and a contact lookup shape the draft reply.
+
+**These examples are inactive and not ready to send messages.** The missed-call flow lacks consent and opt-out checks. Add those checks, fix the approval and message field connections, and test that delivery waits for a reviewer. The offline tests do not verify live delivery or legal compliance.
 
 ## Who it is for
 
-Teams that use OpenPhone and n8n and want a worked example of webhook handling, business-hours routing, an opt-out branch and a human approval step before any outbound text.
+Teams exploring how OpenPhone events could trigger follow-up in n8n. The examples cover business hours, draft replies and a proposed review step.
 
 ## Workflows
 
-| File | Trigger | What it does |
+| File | Trigger | Intended behavior (not verified live) |
 |---|---|---|
-| `workflows/missed-call-recovery.json` | OpenPhone webhook | Checks business hours (Mon to Sat, 8:00 to 19:00 New York time), looks up the caller in a CRM, drafts a text, waits for approval, sends, logs to Airtable |
-| `workflows/sms-auto-responder.json` | OpenPhone webhook | Checks for opt-out words first and logs them without replying. Otherwise classifies the message with an external text classification API, drafts a reply, waits for approval, sends, logs |
+| `workflows/missed-call-recovery.json` | OpenPhone webhook | Checks business hours (Mon to Sat, 8:00 to 19:00 New York time), looks up the caller in a CRM, drafts a text for review. Sending and logging to Airtable after approval need further work |
+| `workflows/sms-auto-responder.json` | OpenPhone webhook | Checks for opt-out words first and logs them without replying. Otherwise classifies the message with an external text classification API, drafts a reply for review. Sending and logging after approval need further work |
 | `workflows/call-log-sync.json` | Every 15 minutes | Reads recent calls, writes them to Airtable, alerts Slack when one number has 2 or more missed calls in the batch |
 | `workflows/contact-sync.json` | Daily | Compares OpenPhone and CRM contacts. Creates missing CRM contacts and updates OpenPhone names. The CRM wins on conflicts |
 
@@ -83,6 +85,6 @@ CI runs both on every push to `main` and on pull requests.
 
 MIT, see [LICENSE](LICENSE).
 
-## Need this built and supported?
+## Implementation and support
 
-I set up and support automations like this for teams. See [lorenzespinosa.com](https://lorenzespinosa.com/).
+[Discuss a similar workflow](https://lorenzespinosa.com/#final-h). Please leave out client names, matter details and confidential information.
