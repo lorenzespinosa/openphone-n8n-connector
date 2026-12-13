@@ -12,7 +12,7 @@ if (workflow.active !== false || checks.length !== 1 || checks[0].type !== 'n8n-
 // Run only the reviewed text rule, never the rest of the node or workflow.
 const code = checks[0].parameters.jsCode;
 const rule = code.slice(code.indexOf('const optOutKeywords ='), code.indexOf('// Check business hours')).trim();
-const reviewed = '0936bc60095520c4108c3a31852c5af5cf7c7d1a2cb0768d88257784afb2b5f2';
+const reviewed = 'fb94de2407df5deb08bcc83b717341222f9e8b157bef5b03a405923a2f66b014';
 if (createHash('sha256').update(rule).digest('hex') !== reviewed) {
   throw new Error('Opt-out rule changed. Review it before updating the preview checksum.');
 }
