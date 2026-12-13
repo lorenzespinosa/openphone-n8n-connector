@@ -4,6 +4,16 @@ A caller hangs up before anyone answers. Follow the [sample missed call](payload
 
 **These examples are inactive and not ready to send messages.** The missed-call flow lacks consent and opt-out checks. Add those checks, fix the approval and message field connections, and test that delivery waits for a reviewer. The offline tests do not verify live delivery or legal compliance.
 
+## Try the SMS opt-out check offline
+
+From the repository root, run this with Node.js 18 or newer. No accounts, n8n or package installation required.
+
+```bash
+node examples/opt-out-preview.mjs
+```
+
+The preview runs only the [inactive SMS workflow's keyword rule](workflows/sms-auto-responder.json) on fictional messages. `STOP`, `END` and “Please take me off your sending list” mean **do not reply**. “Are you open this weekend?” contains `end` but is not a match. **A non-match is not permission to reply.** The rule can miss opt-outs. The preview sends no SMS and updates no lists.
+
 ## Who it is for
 
 Teams exploring how OpenPhone events could trigger follow-up in n8n. The examples cover business hours, draft replies and a proposed review step.
@@ -24,14 +34,14 @@ All workflows ship inactive. Sample webhook payloads are in `payloads/`.
 Implemented in the workflow files, and checked by the tests in `test/`:
 
 - An SMS send node is reachable only through the `IF: Approved` node's true output, and that node checks for an exact `Yes`.
-- In the auto-responder, opt-out messages go to the opt-out list and can never reach the send node.
+- In the auto-responder, messages flagged as opt-outs go to the opt-out list. That branch has no path to the send node.
 - The opt-out word check, the business-hours check and the repeat missed-call check give the expected answers for sample inputs.
 
 Not implemented, add before any real message is sent:
 
 - **Approval form wiring.** The approval step is an n8n Form node inside a webhook workflow. Confirm in your n8n version that it really pauses for a reviewer. The send nodes read `from`, `to` and the message from the current item, but after the form the item holds the form fields (`Recipient`, `Message`, `Approve`). Map those fields into the send body yourself.
 - **Consent check before outbound texts.** The missed-call workflow does not check an opt-out or consent list before it drafts a text.
-- **Opt-out word matching.** The check looks for words anywhere in the message, so a word like "weekend" counts as "END". That errs toward treating a message as an opt-out. Decide if that is what you want.
+- **Opt-out coverage.** The sample flags `END`, “please opt-out” and “do not text me” but not “are you open this weekend?” It can still miss requests or flag unrelated messages. A non-match is not consent. Have a person review ambiguous messages before any reply.
 - **Repeat missed calls.** The check only looks at calls in the current 15 minute batch, not a true 24 hour window.
 - **Error handling.** There is no error workflow or retry. Add one before use (see the n8n error workflow setting).
 - **Live tests.** Nothing here has been run against a live OpenPhone, CRM, Airtable or Slack account.
@@ -52,7 +62,7 @@ python3 -m pip install pytest
 python3 -m pytest test/
 ```
 
-Expected result: `132 passed`.
+Check that all tests pass with none skipped. The workflow logic tests need Node.js.
 
 Then, in your own n8n (these steps were not run here):
 
@@ -87,4 +97,4 @@ MIT, see [LICENSE](LICENSE).
 
 ## Implementation and support
 
-[Discuss a similar workflow](https://lorenzespinosa.com/#final-h). Please leave out client names, matter details and confidential information.
+[Discuss a similar workflow](https://lorenzespinosa.com/#contact). Please leave out client names, matter details and confidential information.

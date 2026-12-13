@@ -130,6 +130,33 @@ def test_opt_out_branch_never_reaches_send():
         ("cancel", True),
         ("opt out", True),
         ("quit", True),
+        ("END", True),
+        ("  Please, eNd!  ", True),
+        ("Weekend?\n(END)", True),
+        ("ENDALL", True),
+        ("ENDNOTIFICATIONS", True),
+        ("Please refrain from sending texts.", True),
+        ("Discontinue sending messages", True),
+        ("Please opt-out", True),
+        ("Please opt  out", True),
+        ("Remove me from the list", True),
+        ("Please take me off your sending list.", True),
+        ("Take me off", True),
+        ("TAKE  MY NUMBER OFF the list", True),
+        ("Can you take a message for me?", False),
+        ("Do not text me again", True),
+        ("No more messages", True),
+        ("Will you send the agenda on Monday?", False),
+        ("Please STOP sending reminders.", True),
+        ("Do not send me any more texts.", True),
+        ("Don’t send messages again", True),
+        ("Don't send me anything", True),
+        ("Never send these again", True),
+        ("No more weekend texts, thanks", True),
+        ("Are you open this weekend?", False),
+        ("Can you send the agenda to my friend?", False),
+        ("Is the meeting ending soon?", False),
+        ("Please send a reminder", False),
         ("Can I book a time on Tuesday?", False),
         ("", False),
     ],
@@ -139,6 +166,32 @@ def test_opt_out_keywords(body, expected):
     event = {"data": {"body": body, "createdAt": "2026-12-07T15:00:00Z"}}
     out = run_code(data, "Check STOP Keywords & Hours", [{"json": event}])
     assert out[0]["json"]["isOptOut"] is expected
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_webhook_wrapped_opt_out():
+    event = json.loads((WORKFLOWS.parent / "payloads/incoming-sms-event.json").read_text())
+    event["data"]["body"] = "Please take me off your sending list."
+    item = {"json": {"headers": {}, "params": {}, "query": {}, "body": event}}
+    out = run_code(load("sms-auto-responder.json"), "Check STOP Keywords & Hours", [item])
+    assert out[0]["json"]["isOptOut"] is True
+    assert out[0]["json"]["messageId"] == event["data"]["id"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_offline_opt_out_preview():
+    result = subprocess.run(
+        ["node", "examples/opt-out-preview.mjs"], cwd=WORKFLOWS.parent,
+        capture_output=True, text=True, timeout=10,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [
+        "Offline preview: no SMS sent.",
+        '"STOP" -> Opt-out: do not reply.',
+        '"END" -> Opt-out: do not reply.',
+        '"Please take me off your sending list." -> Opt-out: do not reply.',
+        '"Are you open this weekend?" -> No match: not permission to reply.',
+    ]
 
 
 # Times in UTC; New York is UTC-5 in December.
