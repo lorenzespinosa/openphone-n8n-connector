@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Security
+- The SMS and missed-call webhooks verify OpenPhone's `webhook-signature` (HMAC-SHA256, 5 minute replay window) before anything else runs. Before this, anyone who knew a webhook URL could fake opt-outs and start SMS flows.
+- Every HTTP JSON body is built with `JSON.stringify`. Before this, a quote or line break in an SMS or contact name could add or change fields of the Airtable, CRM, OpenAI and OpenPhone requests.
+
 ### Added
 - Workflow contract tests and behavior tests for the approval gate, the opt-out branch and the Code node logic.
 - CI that runs the tests on every push to `main` and on pull requests.
